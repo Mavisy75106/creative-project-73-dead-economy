@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dead Economy Theory — Economic Lifecycle Visualizer</title>
+<style>
+:root {
+  --bg: oklch(0.12 0.02 260);
+  --stage-birth: oklch(0.78 0.18 145);
+  --stage-growth: oklch(0.72 0.22 85);
+  --stage-peak: oklch(0.65 0.28 45);
+  --stage-decay: oklch(0.55 0.18 30);
+  --stage-death: oklch(0.35 0.12 280);
+  --stage-rebirth: oklch(0.60 0.15 200);
+  --text: oklch(0.92 0.01 260);
+  --text-dim: oklch(0.55 0.01 260);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+}
+canvas {
+  display: block;
+  position: fixed;
+  top: 0; left: 0;
+}
+#ui-overlay {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+#ui-overlay > * { pointer-events: auto; }
+#header {
+  position: fixed;
+  top: 20px; left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  z-index: 20;
+}
+#header h1 {
+  font-size: clamp(18px, 3vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, var(--stage-growth), var(--stage-decay));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+#header p {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 4px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#controls {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  background: oklch(0.15 0.02 260 / 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid oklch(0.25 0.02 260);
+  border-radius: 16px;
+  padding: 12px 24px;
+  z-index: 20;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ctrl-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.ctrl-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+.ctrl-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: oklch(0.25 0.02 260);
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--stage-growth);
+  cursor: pointer;
+  box-shadow: 0 0 8px var(--stage-growth);
+}
+.btn {
+  background: oklch(0.22 0.02 260);
+  border: 1px solid oklch(0.30 0.02 260);
+  color: var(--text);
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.btn:hover {
+  background: oklch(0.30 0.03 260);
+  transform: scale(1.05);
+}
+.btn.active {
+  background: oklch(0.65 0.28 45 / 0.3);
+  border-color: var(--stage-peak);
+  color: var(--stage-peak);
+}
+#stats-panel {
+  position: fixed;
+  top: 20px; right: 20px;
+  background: oklch(0.15 0.02 260 / 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid oklch(0.25 0.02 260);
+  border-radius: 12px;
+  padding: 16px;
+  z-index: 20;
+  font-size: 12px;
+  min-width: 180px;
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  align-items: center;
+}
+.stat-label { color: var(--text-dim); }
+.stat-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-value.birth { color: var(--stage-birth); }
+.stat-value.growth { color: var(--stage-growth); }
+.stat-value.peak { color: var(--stage-peak); }
+.stat-value.decay { color: var(--stage-decay); }
+.stat-value.death { color: var(--stage-death); }
+.stat-value.rebirth { color: var(--stage-rebirth); }
+#tooltip {
+  position: fixed;
+  background: oklch(0.20 0.02 260);
+  border: 1px solid oklch(0.35 0.03 260);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 30;
+  display: none;
+  max-width: 200px;
+}
+#tooltip .tt-name { font-weight: 700; margin-bottom: 4px; }
+#tooltip .tt-stage { color: var(--text-dim); }
+#legend {
+  position: fixed;
+  top: 20px; left: 20px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="legend"></div>
+
+<div id="header">
+  <h1>The Dead Economy Theory</h1>
+  <p>Circular economic lifecycle · HN #1 · 941pts</p>
+</div>
+
+<div id="stats-panel">
+  <div class="stat-row">
+    <span class="stat-label">Total Entities</span>
+    <span class="stat-value" id="stat-total">0</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Active (Alive)</span>
+    <span class="stat-value growth" id="stat-active">0</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Dead Economy</span>
+    <span class="stat-value death" id="stat-dead">0</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Reborn Today</span>
+    <span class="stat-value rebirth" id="stat-reborn">0</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Economic Cycle</span>
+    <span class="stat-value peak" id="stat-cycle">0</span>
+  </div>
+</div>
+
+<div id="tooltip">
+  <div class="tt-name"></div>
+  <div class="tt-stage"></div>
+</div>
+
+<div id="controls">
+  <div class="ctrl-group">
+    <span class="ctrl-label">Economic Temp</span>
+    <input type="range" id="tempSlider" min="0.2" max="3" step="0.05" value="1">
+    <span class="ctrl-value" id="tempValue">1.0x</span>
+  </div>
+  <div class="ctrl-group">
+    <span class="ctrl-label">Spawn Rate</span>
+    <input type="range" id="spawnSlider" min="0" max="10" step="1" value="3">
+    <span class="ctrl-value" id="spawnValue">3/s</span>
+  </div>
+  <button class="btn" id="burstBtn">💥 Boom</button>
+  <button class="btn" id="crashBtn">📉 Crash</button>
+  <button class="btn" id="resetBtn">↺ Reset</button>
+</div>
+
+<script>
+// ============ SEEDED PRNG ============
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+}
+const rng = mulberry32(42);
+
+// ============ CONFIG ============
+const STAGES = [
+  { name: 'Birth',   key: 'birth',   color: 'var(--stage-birth)',  oklch: [0.78, 0.18, 145],  angle: 0 },
+  { name: 'Growth',  key: 'growth',  color: 'var(--stage-growth)', oklch: [0.72, 0.22, 85],   angle: Math.PI / 3 },
+  { name: 'Peak',    key: 'peak',    color: 'var(--stage-peak)',   oklch: [0.65, 0.28, 45],   angle: 2 * Math.PI / 3 },
+  { name: 'Decay',   key: 'decay',   color: 'var(--stage-decay)',  oklch: [0.55, 0.18, 30],   angle: Math.PI },
+  { name: 'Death',   key: 'death',   color: 'var(--stage-death)',  oklch: [0.35, 0.12, 280],  angle: 4 * Math.PI / 3 },
+  { name: 'Rebirth', key: 'rebirth', color: 'var(--stage-rebirth)',oklch: [0.60, 0.15, 200],  angle: 5 * Math.PI / 3 },
+];
+
+const ENTITY_NAMES = [
+  'Startup', 'MegaCorp', 'Crypto', 'Hedge Fund', 'REIT', 'Penny Stock',
+  'IPO', 'Bond', 'ETF', 'Deriv', 'Fintech', 'PropTech', 'AgriBiz',
+  'Supply Chain', 'Logistics', 'Manufacturing', 'Retail', 'SaaS',
+  'Platform', 'Marketplace', 'Exchange', 'Credit', 'Liquidity',
+  'Debt', 'Equity', 'Yield', 'Spread', 'Alpha', 'Beta', 'Cron',
+];
+
+// ============ CANVAS SETUP ============
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H, cx, cy, radius;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+  radius = Math.min(W, H) * 0.32;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ============ STATE ============
+let entities = [];
+let deadParticles = [];
+let shockwaves = [];
+let economicTemp = 1.0;
+let spawnRate = 3;
+let boomActive = false;
+let crashActive = false;
+let totalReborn = 0;
+let cyclesCompleted = 0;
+let spawnAccum = 0;
+let lastSpawnTime = 0;
+
+// ============ ENTITY CLASS ============
+class Entity {
+  constructor(stage) {
+    this.name = ENTITY_NAMES[Math.floor(rng() * ENTITY_NAMES.length)];
+    this.stage = stage || 0;
+    this.progress = 0; // 0 to 1 within stage
+    this.size = 4 + rng() * 6;
+    this.orbitOffset = (rng() - 0.5) * 30; // slight radial offset
+    this.life = 0;
+    this.alive = true;
+    this.pulsePhase = rng() * Math.PI * 2;
+    this.trail = [];
+  }
+
+  get angle() {
+    return STAGES[this.stage].angle + this.progress * (Math.PI / 3);
+  }
+
+  get x() {
+    return cx + Math.cos(this.angle) * (radius + this.orbitOffset);
+  }
+
+  get y() {
+    return cy + Math.sin(this.angle) * (radius + this.orbitOffset);
+  }
+
+  get color() {
+    const s = STAGES[this.stage];
+    const t = this.progress;
+    // Mix within stage colors slightly
+    return s.oklch;
+  }
+
+  update(dt) {
+    if (!this.alive) return;
+    this.life += dt;
+    this.pulsePhase += dt * 2;
+
+    // Speed depends on economic temperature
+    const speed = dt * economicTemp * (boomActive ? 2.5 : crashActive ? 0.3 : 1.0);
+    this.progress += speed * 0.08;
+
+    // Trail
+    this.trail.push({ x: this.x, y: this.y, life: 1 });
+    if (this.trail.length > 20) this.trail.shift();
+    this.trail.forEach(t => t.life *= 0.92);
+
+    // Stage transition
+    if (this.progress >= 1) {
+      this.progress = 0;
+      this.stage = (this.stage + 1) % 6;
+
+      if (this.stage === 0) {
+        // Completed full cycle
+        cyclesCompleted++;
+        if (this.stage === 0) totalReborn++;
+      }
+
+      // Death stage: 50% chance to die
+      if (this.stage === 4 && rng() > 0.5) {
+        this.alive = false;
+        spawnDeadParticles(this.x, this.y, this.size);
+      }
+    }
+  }
+
+  draw(ctx) {
+    const [l, c, h] = this.color;
+
+    // Draw trail
+    for (let i = 1; i < this.trail.length; i++) {
+      const t = this.trail[i];
+      const prev = this.trail[i - 1];
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(t.x, t.y);
+      ctx.strokeStyle = `oklch(${l * t.life * 0.3} ${c * t.life} ${h} / ${t.life * 0.2})`;
+      ctx.lineWidth = this.size * 0.3 * t.life;
+      ctx.stroke();
+    }
+
+    // Glow
+    const glowSize = this.size * 3 * (1 + 0.3 * Math.sin(this.pulsePhase));
+    const glow = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, glowSize);
+    glow.addColorStop(0, `oklch(${l} ${c * 0.5} ${h} / 0.4)`);
+    glow.addColorStop(1, `oklch(${l} ${c * 0.5} ${h} / 0)`);
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, glowSize, 0, Math.PI * 2);
+    ctx.fillStyle = glow;
+    ctx.fill();
+
+    // Core
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fillStyle = `oklch(${l} ${c} ${h})`;
+    ctx.fill();
+
+    // Inner highlight
+    ctx.beginPath();
+    ctx.arc(this.x - this.size * 0.2, this.y - this.size * 0.2, this.size * 0.4, 0, Math.PI * 2);
+    ctx.fillStyle = `oklch(${Math.min(1, l + 0.2)} ${c * 0.5} ${h} / 0.6)`;
+    ctx.fill();
+  }
+}
+
+// ============ DEAD PARTICLE ============
+function spawnDeadParticles(x, y, size) {
+  const count = Math.floor(size * 3);
+  for (let i = 0; i < count; i++) {
+    deadParticles.push({
+      x, y,
+      vx: (rng() - 0.5) * 2,
+      vy: (rng() - 0.5) * 2,
+      size: 1 + rng() * 2,
+      life: 1,
+      decay: 0.008 + rng() * 0.01,
+      hue: 270 + rng() * 40 - 20,
+      chroma: 0.05 + rng() * 0.1,
+    });
+  }
+}
+
+// ============ STAGE ARCS ============
+function drawStageArcs() {
+  const arcWidth = 4;
+  for (let i = 0; i < 6; i++) {
+    const s = STAGES[i];
+    const start = s.angle - Math.PI / 6 + 0.02;
+    const end = s.angle + Math.PI / 6 - 0.02;
+
+    // Arc glow
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 15, start, end);
+    ctx.strokeStyle = s.color.replace('var(', 'oklch(').replace(')', ' / 0.3)');
+    ctx.lineWidth = arcWidth * 2;
+    ctx.stroke();
+
+    // Arc core
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 15, start, end);
+    ctx.strokeStyle = s.color.replace('/ 0.3)', ')').replace('oklch(', 'oklch(0.7 0.15 ');
+    ctx.lineWidth = arcWidth;
+    ctx.stroke();
+
+    // Stage label
+    const labelAngle = s.angle;
+    const labelR = radius + 45;
+    const lx = cx + Math.cos(labelAngle) * labelR;
+    const ly = cy + Math.sin(labelAngle) * labelR;
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(labelAngle + Math.PI / 2);
+    ctx.fillStyle = s.color;
+    ctx.font = '600 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(s.name, 0, 0);
+    ctx.restore();
+  }
+}
+
+// ============ ORBITAL TRACK ============
+function drawOrbitalTrack() {
+  // Dashed orbital track
+  ctx.save();
+  ctx.setLineDash([4, 12]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = 'oklch(0.25 0.02 260 / 0.3)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Inner track
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.85, 0, Math.PI * 2);
+  ctx.strokeStyle = 'oklch(0.20 0.01 260 / 0.15)';
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ============ CENTER ZONE ============
+function drawCenterZone() {
+  // Dead economy center
+  const deadCount = deadParticles.filter(p => p.life > 0.1).length;
+  const intensity = Math.min(1, deadCount / 100);
+
+  // Central glow
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.3);
+  glow.addColorStop(0, `oklch(0.35 0.12 280 / ${0.15 + intensity * 0.1})`);
+  glow.addColorStop(0.5, `oklch(0.25 0.08 280 / ${0.05 + intensity * 0.05})`);
+  glow.addColorStop(1, 'oklch(0.12 0.02 260 / 0)');
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = glow;
+  ctx.fill();
+
+  // Central label
+  ctx.fillStyle = `oklch(0.6 0.02 280 / ${0.4 + intensity * 0.3})`;
+  ctx.font = '700 14px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('DEAD', cx, cy - 8);
+  ctx.fillText('ECONOMY', cx, cy + 10);
+  ctx.font = '400 10px system-ui';
+  ctx.fillStyle = `oklch(0.5 0.01 280 / 0.5)`;
+  ctx.fillText(`${Math.floor(deadCount)} particles`, cx, cy + 28);
+}
+
+// ============ BACKGROUND GRID ============
+function drawGrid() {
+  ctx.strokeStyle = 'oklch(0.20 0.01 260 / 0.1)';
+  ctx.lineWidth = 0.5;
+  const gridSize = 60;
+  for (let x = cx % gridSize; x < W; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  for (let y = cy % gridSize; y < H; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+}
+
+// ============ CONNECTION LINES ============
+function drawConnections() {
+  // Draw connections between nearby entities
+  const maxDist = 150;
+  for (let i = 0; i < entities.length; i++) {
+    for (let j = i + 1; j < entities.length; j++) {
+      const dx = entities[i].x - entities[j].x;
+      const dy = entities[i].y - entities[j].y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < maxDist && entities[i].stage === entities[j].stage) {
+        ctx.beginPath();
+        ctx.moveTo(entities[i].x, entities[i].y);
+        ctx.lineTo(entities[j].x, entities[j].y);
+        ctx.strokeStyle = `oklch(${entities[i].color[0]} ${entities[i].color[1]} ${entities[i].color[2]} / 0.15)`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+// ============ SHOCKWAVES ============
+function spawnShockwave(type) {
+  shockwaves.push({
+    x: cx, y: cy,
+    radius: 0,
+    maxRadius: radius * 1.5,
+    speed: type === 'boom' ? 400 : 200,
+    life: 1,
+    type,
+  });
+}
+
+// ============ UI SETUP ============
+function buildLegend() {
+  const legend = document.getElementById('legend');
+  legend.innerHTML = STAGES.map(s => `
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${s.color}"></div>
+      <span>${s.name}</span>
+    </div>
+  `).join('');
+}
+buildLegend();
+
+// ============ CONTROLS ============
+const tempSlider = document.getElementById('tempSlider');
+const tempValue = document.getElementById('tempValue');
+const spawnSlider = document.getElementById('spawnSlider');
+const spawnValue = document.getElementById('spawnValue');
+const burstBtn = document.getElementById('burstBtn');
+const crashBtn = document.getElementById('crashBtn');
+const resetBtn = document.getElementById('resetBtn');
+
+tempSlider.addEventListener('input', e => {
+  economicTemp = parseFloat(e.target.value);
+  tempValue.textContent = economicTemp.toFixed(1) + 'x';
+});
+spawnSlider.addEventListener('input', e => {
+  spawnRate = parseInt(e.target.value);
+  spawnValue.textContent = spawnRate + '/s';
+});
+
+burstBtn.addEventListener('click', () => {
+  boomActive = true;
+  burstBtn.classList.add('active');
+  spawnShockwave('boom');
+  setTimeout(() => { boomActive = false; burstBtn.classList.remove('active'); }, 3000);
+});
+
+crashBtn.addEventListener('click', () => {
+  crashActive = true;
+  crashBtn.classList.add('active');
+  spawnShockwave('crash');
+  // Kill 40% of entities during crash
+  entities.forEach(e => { if (rng() < 0.4) { e.alive = false; spawnDeadParticles(e.x, e.y, e.size); } });
+  setTimeout(() => { crashActive = false; crashBtn.classList.remove('active'); }, 3000);
+});
+
+resetBtn.addEventListener('click', () => {
+  entities = [];
+  deadParticles = [];
+  totalReborn = 0;
+  cyclesCompleted = 0;
+  boomActive = false;
+  crashActive = false;
+  burstBtn.classList.remove('active');
+  crashBtn.classList.remove('active');
+});
+
+// Click to spawn
+canvas.addEventListener('click', e => {
+  const entity = new Entity(Math.floor(rng() * 6));
+  entity.x = e.clientX;
+  entity.y = e.clientY;
+  entity.orbitOffset = (rng() - 0.5) * 60;
+  // Snap to nearest orbit
+  const angle = Math.atan2(e.clientY - cy, e.clientX - cx);
+  entity.stage = Math.floor(angle / (Math.PI / 3) + 6) % 6;
+  entities.push(entity);
+});
+
+// Touch support
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  const entity = new Entity(Math.floor(rng() * 6));
+  entity.orbitOffset = (rng() - 0.5) * 60;
+  const angle = Math.atan2(t.clientY - cy, t.clientX - cx);
+  entity.stage = Math.floor(angle / (Math.PI / 3) + 6) % 6;
+  entities.push(entity);
+}, { passive: false });
+
+// ============ HOVER / TOOLTIP ============
+const tooltip = document.getElementById('tooltip');
+let hoveredEntity = null;
+canvas.addEventListener('mousemove', e => {
+  let found = null;
+  for (const ent of entities) {
+    if (!ent.alive) continue;
+    const dx = e.clientX - ent.x;
+    const dy = e.clientY - ent.y;
+    if (dx * dx + dy * dy < (ent.size + 10) ** 2) {
+      found = ent;
+      break;
+    }
+  }
+  hoveredEntity = found;
+  if (found) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX + 15) + 'px';
+    tooltip.style.top = (e.clientY - 10) + 'px';
+    tooltip.querySelector('.tt-name').textContent = found.name;
+    tooltip.querySelector('.tt-stage').textContent = `Stage: ${STAGES[found.stage].name} (${Math.floor(found.progress * 100)}%)`;
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+
+// ============ STATS UPDATE ============
+function updateStats() {
+  const activeCount = entities.filter(e => e.alive).length;
+  const deadCount = deadParticles.filter(p => p.life > 0.1).length;
+  document.getElementById('stat-total').textContent = entities.length;
+  document.getElementById('stat-active').textContent = activeCount;
+  document.getElementById('stat-dead').textContent = deadCount;
+  document.getElementById('stat-reborn').textContent = totalReborn;
+  document.getElementById('stat-cycle').textContent = cyclesCompleted;
+}
+
+// ============ SPAWNING ============
+let spawnTimer = 0;
+function spawnEntities(dt) {
+  spawnTimer += dt * spawnRate * economicTemp;
+  while (spawnTimer >= 1) {
+    spawnTimer -= 1;
+    const entity = new Entity();
+    entities.push(entity);
+  }
+}
+
+// ============ MAIN LOOP ============
+let lastTime = performance.now();
+
+function render(timestamp) {
+  const now = timestamp;
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+
+  // Clear
+  ctx.fillStyle = 'oklch(0.12 0.02 260)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid
+  drawGrid();
+
+  // Orbital track
+  drawOrbitalTrack();
+
+  // Stage arcs
+  drawStageArcs();
+
+  // Center zone
+  drawCenterZone();
+
+  // Spawn
+  if (entities.length < 200) {
+    spawnEntities(dt);
+  }
+
+  // Update & draw entities
+  entities = entities.filter(e => e.alive || e.trail.some(t => t.life > 0.01));
+  for (const ent of entities) {
+    ent.update(dt);
+    if (ent.alive) ent.draw(ctx);
+  }
+
+  // Draw dead particles
+  deadParticles = deadParticles.filter(p => p.life > 0.01);
+  for (const p of deadParticles) {
+    p.x += p.vx * economicTemp;
+    p.y += p.vy * economicTemp;
+    p.life -= p.decay;
+    p.vy += 0.02; // gravity
+    p.vx *= 0.99;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fillStyle = `oklch(0.35 ${p.chroma} ${p.hue} / ${p.life * 0.6})`;
+    ctx.fill();
+  }
+
+  // Draw connections
+  drawConnections();
+
+  // Shockwaves
+  shockwaves = shockwaves.filter(sw => sw.life > 0);
+  for (const sw of shockwaves) {
+    sw.radius += sw.speed * dt;
+    sw.life = 1 - sw.radius / sw.maxRadius;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    const color = sw.type === 'boom'
+      ? `oklch(0.65 0.28 45 / ${sw.life * 0.3})`
+      : `oklch(0.35 0.12 280 / ${sw.life * 0.3})`;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3 * sw.life;
+    ctx.stroke();
+  }
+
+  // Update stats every ~0.5s
+  if (Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) {
+    updateStats();
+  }
+
+  requestAnimationFrame(render);
+}
+
+// ============ START ============
+requestAnimationFrame(render);
+
+// Initial spawn burst
+for (let i = 0; i < 20; i++) {
+  const e = new Entity();
+  e.progress = rng();
+  e.size = 3 + rng() * 4;
+  entities.push(e);
+}
+
+// ============ KEYBOARD SHORTCUTS ============
+document.addEventListener('keydown', e => {
+  if (e.key === 'b') burstBtn.click();
+  if (e.key === 'c') crashBtn.click();
+  if (e.key === 'r') resetBtn.click();
+});
+</script>
+</body>
+</html>
